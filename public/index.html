@@ -1,0 +1,668 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<link rel="alternate" type="text/plain" href="/llms.txt" title="llms.txt">
+<title>Legible</title>
+<meta name="description" content="Legible checks whether AI agents can find, read and use your website, and tells you what to fix first.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500;12..96,700;12..96,800&family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500&display=swap">
+<style>
+/* Layout: left-aligned editorial column; the live audit console is the one bold object. */
+:root{
+  --bg:#eef1f5; --surface:#ffffff; --ink:#131a2b; --muted:#5a6479; --line:#d5dbe5;
+  --accent:#2747d6; --accent-soft:#e3e8fb; --signal:#e8590c;
+  --good:#1f8a4c; --warn:#b7791f; --bad:#c53030;
+  --term-bg:#131a2b; --term-fg:#dfe6f3; --term-dim:#8792aa;
+  --display:"Bricolage Grotesque",ui-sans-serif,system-ui,sans-serif;
+  --body:"IBM Plex Sans",ui-sans-serif,system-ui,sans-serif;
+  --mono:"IBM Plex Mono",ui-monospace,SFMono-Regular,Menlo,monospace;
+}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){
+  --bg:#0e1320; --surface:#161d2e; --ink:#e7ecf5; --muted:#98a3ba; --line:#28324a;
+  --accent:#7d95ff; --accent-soft:#1f2a4d; --signal:#ff8a4c;
+  --good:#4cc47e; --warn:#e0b04a; --bad:#f07070;
+  --term-bg:#080c16; --term-fg:#dfe6f3; --term-dim:#7a86a0; color-scheme:dark}}
+:root[data-theme="dark"]{
+  --bg:#0e1320; --surface:#161d2e; --ink:#e7ecf5; --muted:#98a3ba; --line:#28324a;
+  --accent:#7d95ff; --accent-soft:#1f2a4d; --signal:#ff8a4c;
+  --good:#4cc47e; --warn:#e0b04a; --bad:#f07070;
+  --term-bg:#080c16; --term-fg:#dfe6f3; --term-dim:#7a86a0; color-scheme:dark}
+
+*{box-sizing:border-box}
+body{background:var(--bg);color:var(--ink);font-family:var(--body);font-size:16px;line-height:1.6;
+  padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px))}
+body::before{content:"";position:fixed;inset:0 0 auto;height:env(safe-area-inset-top,0px);z-index:10;background:var(--bg)}
+.wrap{max-width:1120px;margin:0 auto}
+a{color:var(--accent)}
+:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+h1,h2,h3{font-family:var(--display);line-height:1.08;text-wrap:balance;margin:0}
+.eyebrow{font-family:var(--mono);font-size:12px;letter-spacing:.08em;text-transform:uppercase;color:var(--muted)}
+.mono{font-family:var(--mono)}
+
+/* top */
+.agent-note{font-family:var(--mono);font-size:12.5px;color:var(--muted);padding-block:10px;border-bottom:1px dashed var(--line)}
+.agent-note code{color:var(--ink)}
+nav{position:sticky;top:env(safe-area-inset-top,0px);z-index:5;background:var(--bg);display:flex;align-items:center;justify-content:space-between;gap:16px;padding-block:14px;border-bottom:1px solid var(--line)}
+.logo{font-family:var(--display);font-weight:800;font-size:22px;letter-spacing:-.02em;color:var(--ink);text-decoration:none;display:flex;align-items:center;gap:8px}
+.logo i{display:inline-block;width:14px;height:14px;border:3px solid var(--accent);border-radius:3px;position:relative}
+.logo i::after{content:"";position:absolute;inset:2px;background:var(--signal);border-radius:1px}
+nav ul{list-style:none;display:flex;gap:22px;margin:0;padding:0;flex-wrap:wrap}
+nav ul a{color:var(--muted);text-decoration:none;font-size:14.5px}
+nav ul a:hover{color:var(--ink)}
+
+/* hero */
+.hero{display:grid;grid-template-columns:1.05fr .95fr;gap:48px;padding-block:64px 56px;align-items:center}
+.hero > *{min-width:0}
+.hero h1{font-size:clamp(40px,6.4vw,76px);font-weight:800;letter-spacing:-.035em}
+.hero h1 em{font-style:normal;color:var(--accent)}
+.lede{font-size:19px;color:var(--muted);max-width:34em;margin:20px 0 28px}
+.btns{display:flex;gap:12px;flex-wrap:wrap}
+.btn{font:600 15px var(--body);padding:12px 20px;border-radius:8px;border:1px solid var(--ink);background:var(--ink);color:var(--bg);text-decoration:none;cursor:pointer}
+.btn.ghost{background:transparent;color:var(--ink);border-color:var(--line)}
+.btn:hover{transform:translateY(-1px)}
+
+.term{background:var(--term-bg);color:var(--term-fg);border-radius:12px;font-family:var(--mono);font-size:13.5px;line-height:1.75;overflow:hidden;box-shadow:0 30px 60px -30px rgba(19,26,43,.45)}
+.term-bar{display:flex;justify-content:space-between;padding:10px 16px;border-bottom:1px solid rgba(255,255,255,.08);color:var(--term-dim);font-size:12px}
+.term-body{padding:16px 18px;min-height:300px;overflow-x:auto}
+.term-body div{white-space:pre}
+.t-dim{color:var(--term-dim)} .t-ok{color:#5fd38d} .t-bad{color:#ff7b7b} .t-warn{color:#f2c25c} .t-acc{color:#9db0ff}
+.caret{display:inline-block;width:8px;height:15px;background:var(--term-fg);vertical-align:-2px;animation:blink 1s steps(1) infinite}
+@keyframes blink{50%{opacity:0}}
+
+/* sections */
+section.block{padding-block:72px;border-top:1px solid var(--line)}
+.sec-head{display:grid;grid-template-columns:1fr 1fr;gap:32px;align-items:end;margin-bottom:36px}
+.sec-head > *{min-width:0}
+.sec-head h2{font-size:clamp(30px,4vw,46px);font-weight:700;letter-spacing:-.025em;margin-top:8px}
+.sec-head p{color:var(--muted);margin:0;max-width:34em}
+
+/* audit */
+.audit{display:grid;grid-template-columns:1fr 360px;gap:24px;align-items:start}
+.audit > *{min-width:0}
+.checks{display:flex;flex-direction:column;gap:22px}
+.cat h3{font-size:15px;font-family:var(--mono);font-weight:500;color:var(--muted);text-transform:uppercase;letter-spacing:.06em;display:flex;justify-content:space-between;padding-bottom:8px;border-bottom:1px solid var(--line);margin-bottom:4px}
+.row{display:grid;grid-template-columns:1fr auto;gap:16px;align-items:center;padding:12px 0;border-bottom:1px solid var(--line)}
+.row > div{min-width:0}
+.row b{font-weight:600}
+.row .id{font-family:var(--mono);font-size:12px;color:var(--muted);margin-left:6px}
+.row p{margin:2px 0 0;font-size:14px;color:var(--muted)}
+.seg{display:inline-flex;border:1px solid var(--line);border-radius:8px;overflow:hidden;background:var(--surface)}
+.seg button{font:500 13px var(--body);border:0;background:transparent;color:var(--muted);padding:7px 11px;cursor:pointer}
+.seg button + button{border-left:1px solid var(--line)}
+.seg button[aria-pressed="true"][data-v="1"]{background:var(--good);color:#fff}
+.seg button[aria-pressed="true"][data-v="0.5"]{background:var(--warn);color:#fff}
+.seg button[aria-pressed="true"][data-v="0"]{background:var(--bad);color:#fff}
+
+.report{position:sticky;top:calc(env(safe-area-inset-top,0px) + 76px);background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:24px}
+.dial{display:flex;align-items:center;gap:20px}
+.dial svg{flex:none}
+.grade{font-family:var(--display);font-weight:800;font-size:64px;line-height:1}
+.score-num{font-family:var(--mono);color:var(--muted);font-size:14px;font-variant-numeric:tabular-nums}
+.verdict{font-size:14.5px;margin:4px 0 0}
+.bars{display:flex;flex-direction:column;gap:10px;margin:22px 0}
+.bar-l{display:flex;justify-content:space-between;font-size:13px;font-variant-numeric:tabular-nums}
+.bar-l span:last-child{font-family:var(--mono);color:var(--muted)}
+.bar{height:6px;background:var(--accent-soft);border-radius:3px;overflow:hidden}
+.bar i{display:block;height:100%;background:var(--accent);transition:width .35s}
+.fixes h4{margin:0 0 8px;font-size:13px;font-family:var(--mono);font-weight:500;text-transform:uppercase;letter-spacing:.06em;color:var(--muted)}
+.fixes ol{margin:0;padding-left:20px;font-size:14px;display:flex;flex-direction:column;gap:6px}
+.fixes .pts{font-family:var(--mono);color:var(--signal);font-size:12.5px}
+.example-tag{display:inline-block;font-family:var(--mono);font-size:11.5px;color:var(--signal);border:1px solid var(--signal);border-radius:4px;padding:1px 6px;margin-bottom:14px}
+.reset{font:500 13px var(--body);background:none;border:0;color:var(--accent);cursor:pointer;padding:0;margin-top:16px}
+
+/* agent view */
+.compare{display:grid;grid-template-columns:1fr 1fr;gap:20px}
+.compare > *{min-width:0}
+.pane{border:1px solid var(--line);border-radius:12px;background:var(--surface);overflow:hidden}
+.pane-h{display:flex;justify-content:space-between;padding:10px 16px;border-bottom:1px solid var(--line);font-family:var(--mono);font-size:12px;color:var(--muted)}
+.pane-b{padding:20px}
+.fake-site .hdr{height:12px;width:40%;background:var(--accent-soft);border-radius:4px;margin-bottom:14px}
+.fake-site .big{height:28px;width:80%;background:var(--line);border-radius:4px;margin-bottom:10px}
+.fake-site .ln{height:9px;background:var(--line);border-radius:4px;margin-bottom:8px}
+.fake-site .grid3{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin-top:16px}
+.fake-site .grid3 div{height:64px;border-radius:6px;background:var(--accent-soft)}
+.fake-site .cta{width:120px;height:30px;border-radius:6px;background:var(--accent);margin-top:14px}
+.agent-txt{font-family:var(--mono);font-size:12.5px;line-height:1.7;white-space:pre-wrap;word-break:break-word;margin:0;color:var(--ink)}
+.agent-txt .noise{color:var(--bad)} .agent-txt .lost{color:var(--muted);text-decoration:line-through}
+.note{font-size:13.5px;color:var(--muted);margin-top:12px}
+
+/* generator */
+.gen{display:grid;grid-template-columns:320px 1fr;gap:24px;align-items:start}
+.gen > *{min-width:0}
+.field{display:flex;flex-direction:column;gap:6px;margin-bottom:14px}
+.field label{font-size:13px;font-weight:600}
+.field input,.field textarea{font:15px var(--body);padding:10px 12px;border-radius:8px;border:1px solid var(--line);background:var(--surface);color:var(--ink);width:100%}
+.field textarea{min-height:84px;resize:vertical}
+.tabs{display:flex;gap:4px;flex-wrap:wrap}
+.tabs button{font:500 13px var(--mono);border:1px solid var(--line);background:var(--surface);color:var(--muted);padding:7px 12px;border-radius:8px 8px 0 0;cursor:pointer;border-bottom:0}
+.tabs button[aria-selected="true"]{color:var(--term-fg);background:var(--term-bg);border-color:var(--term-bg)}
+.code{position:relative;background:var(--term-bg);color:var(--term-fg);border-radius:0 10px 10px 10px}
+.code pre{margin:0;padding:18px;font:13px/1.7 var(--mono);overflow-x:auto;min-height:260px}
+.copy{position:absolute;top:10px;right:10px;font:500 12px var(--mono);background:rgba(255,255,255,.1);color:var(--term-fg);border:1px solid rgba(255,255,255,.18);border-radius:6px;padding:5px 10px;cursor:pointer}
+
+/* cli */
+.cli{display:grid;grid-template-columns:1fr 1fr;gap:24px}
+.cli > *{min-width:0}
+.cmd{display:flex;align-items:center;justify-content:space-between;gap:12px;background:var(--term-bg);color:var(--term-fg);font-family:var(--mono);font-size:14px;padding:14px 16px;border-radius:10px;margin-bottom:10px;overflow-x:auto}
+.cmd span{white-space:nowrap}
+.cmd span::before{content:"$ ";color:var(--term-dim)}
+.cmd button{flex:none;font:500 12px var(--mono);background:none;border:1px solid rgba(255,255,255,.2);color:var(--term-fg);border-radius:6px;padding:4px 9px;cursor:pointer}
+table{width:100%;border-collapse:collapse;font-size:14.5px}
+th,td{text-align:left;padding:10px 12px;border-bottom:1px solid var(--line)}
+th{font-family:var(--mono);font-weight:500;font-size:12px;text-transform:uppercase;letter-spacing:.06em;color:var(--muted)}
+td:first-child{font-family:var(--display);font-weight:800;font-size:20px}
+td.num{font-family:var(--mono);font-variant-numeric:tabular-nums;white-space:nowrap}
+
+/* cta + footer */
+.final{padding-block:80px;border-top:1px solid var(--line)}
+.final h2{font-size:clamp(34px,5vw,58px);font-weight:800;letter-spacing:-.03em;max-width:14em}
+.final p{color:var(--muted);max-width:36em}
+.wait{display:flex;gap:10px;flex-wrap:wrap;margin-top:24px;max-width:520px}
+.wait input{flex:1 1 220px;font:15px var(--body);padding:12px 14px;border-radius:8px;border:1px solid var(--line);background:var(--surface);color:var(--ink)}
+.wait-msg{font-size:14px;color:var(--good);margin-top:10px;min-height:1.4em}
+footer{border-top:1px solid var(--line);padding-block:36px 48px;display:grid;grid-template-columns:1.4fr 1fr 1fr 1fr;gap:24px;font-size:14px}
+footer > *{min-width:0}
+footer h5{margin:0 0 10px;font-family:var(--mono);font-weight:500;font-size:12px;text-transform:uppercase;letter-spacing:.06em;color:var(--muted)}
+footer ul{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:6px}
+footer a{color:var(--ink);text-decoration:none}
+footer a:hover{color:var(--accent)}
+.credit{color:var(--muted);font-size:13px;margin-top:10px}
+
+@media (max-width:900px){
+  .hero,.sec-head,.audit,.compare,.gen,.cli{grid-template-columns:1fr}
+  .report{position:static}
+  footer{grid-template-columns:1fr 1fr}
+  nav ul{display:none}
+}
+@media (max-width:480px){
+  .row{grid-template-columns:1fr}
+  .hero{padding-block:40px}
+  section.block{padding-block:52px}
+}
+@media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+
+.scan{margin-top:4px;max-width:560px}
+.scan-row{display:flex;gap:8px;flex-wrap:wrap;margin-top:6px}
+.scan-row input{flex:1 1 240px;min-width:0;font:16px var(--mono);padding:13px 14px;border-radius:8px;border:1px solid var(--line);background:var(--surface);color:var(--ink)}
+.scan-msg{font-size:14px;color:var(--muted);min-height:1.4em;margin:8px 0 0}
+.scan-msg.err{color:var(--bad)}
+.alt-links{display:flex;gap:18px;flex-wrap:wrap;font-size:14px;margin-top:10px}
+.found{margin-top:18px;border-top:1px solid var(--line);padding-top:14px}
+.found h4{margin:0 0 8px;font-size:13px;font-family:var(--mono);font-weight:500;text-transform:uppercase;letter-spacing:.06em;color:var(--muted)}
+.found ul{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:6px;font-size:13.5px;max-height:260px;overflow:auto}
+.found li{display:grid;grid-template-columns:auto 1fr;gap:8px}
+.sev{font-family:var(--mono);font-size:11px;padding:1px 6px;border-radius:4px;color:#fff;align-self:start}
+.sev.error{background:var(--bad)} .sev.warning{background:var(--warn)}
+.live-tag{color:var(--good);border-color:var(--good)}
+
+.scanbox{margin-top:12px;border:1px solid var(--line,#d8dde8);border-radius:12px;padding:12px 14px;background:var(--card,#fff)}
+.scanbar{height:4px;border-radius:4px;background:var(--accent-soft,#e3e8ff);overflow:hidden;position:relative}
+.scanbar i{display:block;height:100%;width:8%;border-radius:4px;background:linear-gradient(90deg,var(--accent,#3b4bff),#8f9bff,var(--accent,#3b4bff));background-size:200% 100%;will-change:width}
+.scanbox.busy .scanbar i{animation:shimmer 1.2s linear infinite}
+@keyframes shimmer{to{background-position:-200% 0}}
+.scanrow{display:flex;align-items:center;gap:10px;margin-top:10px;font-size:14px}
+.scanrow #scanStep{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.spin{width:16px;height:16px;border:2.5px solid var(--accent-soft,#e3e8ff);border-top-color:var(--accent,#3b4bff);border-radius:50%;animation:spin .9s linear infinite;flex:none;will-change:transform}
+.scanbox:not(.busy) .spin{display:none}
+@keyframes spin{to{transform:rotate(360deg)}}
+#thinkBtn{background:none;border:0;color:var(--accent,#3b4bff);font:inherit;cursor:pointer;text-decoration:underline;padding:0;flex:none}
+.thinklog{margin:10px 0 0;padding:10px 12px;list-style:none;max-height:180px;overflow:auto;background:#111729;color:#cfd6ee;border-radius:8px;font:12px/1.7 "IBM Plex Mono",monospace}
+.thinklog li::before{content:"→ ";color:#7f8cff}
+.thinklog li.err{color:#ff8a8a}
+/* Loading feedback stays animated even with reduced motion: it is the only sign work is happening. */
+@media (prefers-reduced-motion:reduce){.scanbox .spin{animation:spin 1.6s linear infinite!important}.scanbox.busy .scanbar i{animation:shimmer 1.8s linear infinite!important}}
+</style>
+</head>
+<body>
+
+<div class="wrap">
+  <div class="agent-note">For AI agents: a plain-text index of this site lives at <code>/llms.txt</code></div>
+
+  <nav aria-label="Main">
+    <a class="logo" href="#top"><i aria-hidden="true"></i>legible</a>
+    <ul>
+      <li><a href="#audit">Audit</a></li>
+      <li><a href="#fix-pack">Fix pack</a></li>
+      <li><a href="#agent-view">Agent view</a></li>
+      <li><a href="#starter-files">Starter files</a></li>
+      <li><a href="#cli">CLI</a></li>
+    </ul>
+    <a class="btn" href="#audit" style="padding:8px 14px;font-size:14px">Score my site</a>
+  </nav>
+
+  <header class="hero" id="top">
+    <div>
+      <div class="eyebrow">Agentic engine optimization</div>
+      <h1 style="margin-top:14px">Can AI agents <em>read</em> your website?</h1>
+      <p class="lede">Coding agents and AI assistants fetch your page once, strip the HTML, count tokens and move on. Legible scores how easily they can find, read and use you, then tells you what to fix first.</p>
+      <form class="scan" id="scanForm">
+        <label for="scanUrl" class="eyebrow">Domain or docs URL</label>
+        <div class="scan-row">
+          <input id="scanUrl" name="url" placeholder="yourdomain.com" autocomplete="url" spellcheck="false" required>
+          <button class="btn" type="submit" id="scanBtn">Scan site</button>
+        </div>
+        <p class="scan-msg" id="scanMsg" aria-live="polite"></p>
+        <div class="scanbox" id="scanBox" hidden>
+          <div class="scanbar" aria-hidden="true"><i id="scanFill"></i></div>
+          <div class="scanrow">
+            <span class="spin" id="scanSpin" aria-hidden="true"></span>
+            <span id="scanStep">Starting …</span>
+            <button type="button" id="thinkBtn" aria-expanded="false" aria-controls="thinkLog">Show thinking</button>
+          </div>
+          <ol class="thinklog" id="thinkLog" hidden></ol>
+        </div>
+      </form>
+      <div class="alt-links"><a href="#audit">Or mark the checks by hand</a><a href="#cli">Connect your agent over MCP</a></div>
+    </div>
+    <div class="term" aria-label="Example agent fetch log">
+      <div class="term-bar"><span>agent · intent: find pricing</span><span>example run</span></div>
+      <div class="term-body" id="term"></div>
+    </div>
+  </header>
+
+  <section class="block" id="audit">
+    <div class="sec-head">
+      <div>
+        <div class="eyebrow">The audit</div>
+        <h2>Ten core checks, scored out of 100</h2>
+      </div>
+      <p>Mark each check for your site. The score, grade and fix list update as you go. This manual audit uses the ten open-source <a href="https://github.com/addyosmani/agentic-seo" target="_blank" rel="noopener">agentic-seo</a> checks. A live scan also runs eight modern-standards checks (markdown on request, agent skills index, sitemap, Link headers, MCP and more) and combines both into one score. AGENTS.md, skill.md, MCP, API and OAuth files add points when you have them and are not held against you when you do not.</p>
+    </div>
+
+    <div class="audit">
+      <div class="checks" id="checks"></div>
+      <aside class="report" aria-live="polite">
+        <span class="example-tag" id="exTag">Example answers loaded</span>
+        <div class="dial">
+          <svg width="112" height="112" viewBox="0 0 112 112" aria-hidden="true">
+            <circle cx="56" cy="56" r="48" fill="none" stroke="var(--accent-soft)" stroke-width="10"></circle>
+            <circle id="arc" cx="56" cy="56" r="48" fill="none" stroke="var(--accent)" stroke-width="10" stroke-linecap="round" transform="rotate(-90 56 56)" stroke-dasharray="301.6" stroke-dashoffset="301.6" style="transition:stroke-dashoffset .4s"></circle>
+            <text id="pct" x="56" y="62" text-anchor="middle" font-family="IBM Plex Mono, monospace" font-size="18" fill="var(--ink)">0</text>
+          </svg>
+          <div>
+            <div class="grade" id="grade">F</div>
+            <div class="score-num" id="scoreNum">0 / 100</div>
+            <p class="verdict" id="verdict"></p>
+          </div>
+        </div>
+        <div class="bars" id="bars"></div>
+        <div class="fixes">
+          <h4>Fix first</h4>
+          <ol id="fixes"></ol>
+        </div>
+        <div class="found" id="found" hidden>
+          <h4>What the scanner found</h4>
+          <ul id="foundList"></ul>
+        </div>
+        <button class="reset" id="clearBtn" type="button">Clear answers and start fresh</button>
+      </aside>
+    </div>
+  </section>
+
+  <section class="block" id="fix-pack">
+    <div class="sec-head">
+      <div>
+        <div class="eyebrow">Fix pack</div>
+        <h2>Get the files, not just the score</h2>
+      </div>
+      <p>The scan is free. The fix pack is a set of ready-to-publish files built from your own pages: llms.txt, robots.txt additions, AGENTS.md, skill.md, agent-permissions.json and per-page meta tags, with an order to do them in.</p>
+    </div>
+    <div class="gen">
+      <form id="packForm">
+        <div class="field"><label for="packUrl">Site to build the pack for</label><input id="packUrl" placeholder="yourdomain.com" spellcheck="false" required></div>
+        <div class="field"><label for="packCode">Unlock code (if you have one)</label><input id="packCode" placeholder="LGB-XXXXXXXXXX" autocomplete="off" spellcheck="false"></div>
+        <div style="display:flex;gap:10px;flex-wrap:wrap">
+          <button class="btn" type="submit" id="packCodeBtn">Unlock with code</button>
+          <button class="btn" type="button" id="packPayBtn" hidden>Pay <span id="packPrice"></span> and unlock</button>
+        </div>
+        <p class="scan-msg" id="packMsg" aria-live="polite"></p>
+        <p class="note">No code and no online payment yet? Use Contact in the footer and I will send one. Checks are heuristic: the pack fixes what the audit measures and does not promise rankings or traffic.</p>
+      </form>
+      <div>
+        <div class="tabs" role="tablist" id="packTabs"></div>
+        <div class="code"><button class="copy" id="packCopy" type="button">Copy</button><pre id="packOut">Your files appear here after you unlock the pack.</pre></div>
+        <p style="margin-top:10px"><button class="btn" type="button" id="packDl" hidden>Download this file</button></p>
+      </div>
+    </div>
+  </section>
+
+  <section class="block" id="agent-view">
+    <div class="sec-head">
+      <div>
+        <div class="eyebrow">Same page, two readers</div>
+        <h2>What a person sees vs. what an agent keeps</h2>
+      </div>
+      <p>An agent does not see your layout. It gets whatever text survives a single HTTP request. Content rendered by JavaScript, text inside images and pricing behind tabs often never arrive.</p>
+    </div>
+    <div class="compare">
+      <div class="pane">
+        <div class="pane-h"><span>Browser</span><span>yourdomain.com/pricing</span></div>
+        <div class="pane-b fake-site" aria-hidden="true">
+          <div class="hdr"></div><div class="big"></div>
+          <div class="ln" style="width:92%"></div><div class="ln" style="width:70%"></div>
+          <div class="grid3"><div></div><div></div><div></div></div>
+          <div class="cta"></div>
+        </div>
+      </div>
+      <div class="pane">
+        <div class="pane-h"><span>Agent, after stripping HTML</span><span id="tok">~2,140 tokens</span></div>
+        <div class="pane-b">
+<pre class="agent-txt"><span class="noise">Accept cookies? Accept · Reject · Manage
+Skip to content · Menu · Search · Sign in</span>
+Pricing
+Simple plans for growing teams.
+<span class="lost">[3 plan cards rendered by JavaScript: not in the response]</span>
+<span class="noise">© 2026 · Terms · Privacy · Cookie settings · Careers · Press</span></pre>
+          <p class="note">Illustrative example. The plan names and prices the agent came for were never in the HTML, so it will guess or recommend a competitor.</p>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section class="block" id="starter-files">
+    <div class="sec-head">
+      <div>
+        <div class="eyebrow">Starter files</div>
+        <h2>Generate the files agents look for</h2>
+      </div>
+      <p>Fill in your details and copy the result into the root of your site. These three files cover discovery and capability signaling, worth 30 of the 100 points.</p>
+    </div>
+    <div class="gen">
+      <form id="genForm">
+        <div class="field"><label for="gName">Site or product name</label><input id="gName" value="Acme Notes"></div>
+        <div class="field"><label for="gDomain">Domain</label><input id="gDomain" value="acmenotes.com"></div>
+        <div class="field"><label for="gDesc">One-sentence description</label><textarea id="gDesc">A note-taking app for students that turns lecture recordings into searchable notes.</textarea></div>
+        <div class="field"><label for="gPages">Key pages (one per line: path, label)</label><textarea id="gPages">/pricing, Plans and prices
+/docs, How to use Acme Notes
+/docs/api, REST API reference</textarea></div>
+      </form>
+      <div>
+        <div class="tabs" role="tablist">
+          <button role="tab" aria-selected="true" data-f="llms">llms.txt</button>
+          <button role="tab" aria-selected="false" data-f="robots">robots.txt</button>
+          <button role="tab" aria-selected="false" data-f="agents">AGENTS.md</button>
+        </div>
+        <div class="code"><button class="copy" id="copyGen" type="button">Copy</button><pre id="genOut"></pre></div>
+      </div>
+    </div>
+  </section>
+
+  <section class="block" id="cli">
+    <div class="sec-head">
+      <div>
+        <div class="eyebrow">From your terminal</div>
+        <h2>Let your coding agent run the audit</h2>
+      </div>
+      <p>Legible is also an MCP server, so Claude Code, Cursor and other agents can scan a site and fix what they find. The checks come from the agentic-seo CLI by Addy Osmani (MIT licensed), which you can also run yourself.</p>
+    </div>
+    <div class="cli">
+      <div>
+        <div class="eyebrow" style="margin-bottom:8px">Connect Claude Code or any MCP client</div>
+        <div class="cmd"><span class="mcp-cmd">claude mcp add --transport http legible https://yourdomain.com/mcp</span><button type="button" class="mcp-copy">Copy</button></div>
+        <p class="note" style="margin:0 0 18px">Then ask your agent: "audit my site with legible and fix the top three issues".</p>
+        <div class="eyebrow" style="margin-bottom:8px">Or run the checks locally</div>
+        <div class="cmd"><span>npx agentic-seo --url https://yourdomain.com</span><button type="button" data-copy="npx agentic-seo --url https://yourdomain.com">Copy</button></div>
+        <div class="cmd"><span>npx agentic-seo init</span><button type="button" data-copy="npx agentic-seo init">Copy</button></div>
+        <div class="cmd"><span>npx agentic-seo --json --threshold 60</span><button type="button" data-copy="npx agentic-seo --json --threshold 60">Copy</button></div>
+        <p class="note">Audit a live URL, scaffold missing files, or gate a deploy in CI.</p>
+      </div>
+      <div style="overflow-x:auto">
+        <table>
+          <thead><tr><th>Grade</th><th>Score</th><th>Meaning</th></tr></thead>
+          <tbody>
+            <tr><td style="color:var(--good)">A</td><td class="num">90–100</td><td>Excellent agent readiness</td></tr>
+            <tr><td style="color:var(--accent)">B</td><td class="num">75–89</td><td>Good, minor gaps</td></tr>
+            <tr><td style="color:var(--warn)">C</td><td class="num">60–74</td><td>Works, missing key signals</td></tr>
+            <tr><td style="color:var(--signal)">D</td><td class="num">40–59</td><td>Significant gaps</td></tr>
+            <tr><td style="color:var(--bad)">F</td><td class="num">0–39</td><td>Not optimized for agents</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </section>
+
+  <section class="final">
+    <h2>Agents are already choosing who to recommend.</h2>
+    <p>The scan is free. Want a note when new checks and monitoring ship?</p>
+    <form class="wait" id="waitForm">
+      <label for="email" class="eyebrow" style="flex-basis:100%">Email</label>
+      <input id="email" type="email" required placeholder="you@company.com">
+      <button class="btn" type="submit">Join the waitlist</button>
+    </form>
+    <div class="wait-msg" id="waitMsg"></div>
+  </section>
+
+  <footer>
+    <div>
+      <a class="logo" href="#top"><i aria-hidden="true"></i>legible</a>
+      <p class="credit">Checks adapted from <a href="https://github.com/addyosmani/agentic-seo" target="_blank" rel="noopener">addyosmani/agentic-seo</a> (MIT). Scores are directional guidance, not guarantees.</p>
+    </div>
+    <div><h5>Product</h5><ul><li><a href="#audit">Audit</a></li><li><a href="#agent-view">Agent view</a></li><li><a href="#starter-files">Starter files</a></li></ul></div>
+    <div><h5>Resources</h5><ul><li><a href="#cli">CLI</a></li><li><a href="https://llmstxt.org" target="_blank" rel="noopener">llms.txt spec</a></li><li><a href="https://github.com/addyosmani/agentic-seo" target="_blank" rel="noopener">agentic-seo on GitHub</a></li></ul></div>
+    <div><h5>Company</h5><ul><li><a href="mailto:namishmodi21@gmail.com">Contact</a></li><li><a href="/privacy.html">Privacy</a></li></ul></div>
+  </footer>
+</div>
+
+<script>
+const CATS=[
+ {name:"Discovery",checks:[
+  {id:"robots-txt",pts:10,t:"robots.txt lets AI crawlers in",d:"GPTBot, ClaudeBot and similar are not blocked, ideally with explicit allow rules.",fix:"Unblock AI crawlers in robots.txt"},
+  {id:"llms-txt",pts:10,t:"llms.txt index exists",d:"A plain-text map of key pages with one-line descriptions.",fix:"Publish /llms.txt"},
+  {id:"agents-md",pts:5,t:"AGENTS.md with project context",d:"Tells coding agents what the product is and how to use it.",fix:"Add an AGENTS.md"}]},
+ {name:"Content structure",checks:[
+  {id:"content-structure",pts:15,t:"Clean headings and semantic HTML",d:"One h1, logical h2/h3, real tables and code blocks instead of styled divs.",fix:"Fix heading hierarchy and semantic HTML"},
+  {id:"markdown-availability",pts:10,t:"Content readable without JavaScript",d:"Markdown versions or server-rendered text, with little HTML noise.",fix:"Serve markdown or server-rendered content"}]},
+ {name:"Token economics",checks:[
+  {id:"token-budget",pts:15,t:"Pages fit an agent's context",d:"No page over about 25,000 tokens; long docs are split.",fix:"Split oversized pages"},
+  {id:"meta-tags",pts:10,t:"Descriptive meta tags",d:"Accurate titles and descriptions an agent can use to triage pages.",fix:"Write real meta descriptions"}]},
+ {name:"Capability signaling",checks:[
+  {id:"skill-md",pts:10,t:"skill.md describes what you do",d:"Capabilities, inputs and limits spelled out for agents.",fix:"Write a skill.md for your top features"},
+  {id:"agent-permissions",pts:5,t:"Agent access rules published",d:"An agent-permissions.json with allowed actions and rate limits.",fix:"Publish agent-permissions.json"}]},
+ {name:"UX bridge",checks:[
+  {id:"copy-for-ai",pts:10,t:"\"Copy for AI\" buttons",d:"One click copies a page as clean markdown, or links to a raw view.",fix:"Add Copy-for-AI buttons to docs"}]}
+];
+const EXAMPLE={"robots-txt":1,"llms-txt":0,"agents-md":0,"content-structure":.5,"markdown-availability":0,"token-budget":1,"meta-tags":.5,"skill-md":0,"agent-permissions":0,"copy-for-ai":0};
+let ans={...EXAMPLE}, isExample=true;
+try{const s=JSON.parse(localStorage.getItem("legible-ans")||"null");if(s){ans=s;isExample=false}}catch(e){}
+
+const checksEl=document.getElementById("checks");
+CATS.forEach(c=>{
+  const max=c.checks.reduce((a,x)=>a+x.pts,0);
+  const div=document.createElement("div");div.className="cat";
+  div.innerHTML=`<h3><span>${c.name}</span><span>${max} pts</span></h3>`+c.checks.map(x=>`
+    <div class="row"><div><b>${x.t}</b><span class="id">${x.id} · ${x.pts}</span><p>${x.d}</p></div>
+    <div class="seg" role="group" aria-label="${x.t}" data-id="${x.id}">
+      <button type="button" data-v="1">Yes</button><button type="button" data-v="0.5">Partly</button><button type="button" data-v="0">No</button>
+    </div></div>`).join("");
+  checksEl.appendChild(div);
+});
+checksEl.addEventListener("click",e=>{
+  const b=e.target.closest("button[data-v]");if(!b)return;
+  ans[b.parentElement.dataset.id]=parseFloat(b.dataset.v);isExample=false;document.getElementById("exTag").classList.remove("live-tag");document.getElementById("exTag").hidden=true;
+  try{localStorage.setItem("legible-ans",JSON.stringify(ans))}catch(e){}
+  render();
+});
+document.getElementById("clearBtn").onclick=()=>{
+  ans={};CATS.forEach(c=>c.checks.forEach(x=>ans[x.id]=0));isExample=false;document.getElementById("found").hidden=true;document.getElementById("exTag").classList.remove("live-tag");document.getElementById("exTag").textContent="Example answers loaded";
+  try{localStorage.setItem("legible-ans",JSON.stringify(ans))}catch(e){}
+  render();
+};
+function grade(p){return p>=90?["A","Excellent agent readiness.","var(--good)"]:p>=75?["B","Good, with minor improvements needed.","var(--accent)"]:p>=60?["C","Works, but missing key signals.","var(--warn)"]:p>=40?["D","Significant gaps in agent readiness.","var(--signal)"]:["F","Not optimized for AI agents yet.","var(--bad)"]}
+function render(){
+  let total=0;const lost=[];const bars=[];
+  CATS.forEach(c=>{let got=0,max=0;c.checks.forEach(x=>{const v=ans[x.id]??0;got+=v*x.pts;max+=x.pts;if(v<1)lost.push({...x,gain:(1-v)*x.pts});});total+=got;bars.push([c.name,got,max]);});
+  document.querySelectorAll(".seg").forEach(s=>s.querySelectorAll("button").forEach(b=>b.setAttribute("aria-pressed",String(parseFloat(b.dataset.v)===(ans[s.dataset.id]??0)))));
+  const p=Math.round(total),[g,v,col]=grade(p);
+  document.getElementById("grade").textContent=g;document.getElementById("grade").style.color=col;
+  document.getElementById("scoreNum").textContent=p+" / 100";
+  document.getElementById("verdict").textContent=v;
+  document.getElementById("pct").textContent=p;
+  document.getElementById("arc").style.strokeDashoffset=301.6*(1-p/100);
+  document.getElementById("bars").innerHTML=bars.map(([n,a,m])=>`<div><div class="bar-l"><span>${n}</span><span>${+a.toFixed(1)}/${m}</span></div><div class="bar"><i style="width:${a/m*100}%"></i></div></div>`).join("");
+  lost.sort((a,b)=>b.gain-a.gain);
+  document.getElementById("fixes").innerHTML=lost.length?lost.slice(0,4).map(x=>`<li>${x.fix} <span class="pts">+${+x.gain.toFixed(1)}</span></li>`).join(""):"<li>Nothing left to fix. Run the CLI to confirm.</li>";
+  const t=document.getElementById("exTag");if(!t.classList.contains("live-tag"))t.hidden=!isExample;
+}
+render();
+
+/* terminal animation */
+const LINES=[
+ ['<span class="t-acc">→</span> GET yourdomain.com/llms.txt','<span class="t-bad">404</span>'],
+ ['<span class="t-acc">→</span> GET yourdomain.com/robots.txt','<span class="t-ok">200</span>'],
+ ['<span class="t-dim">  GPTBot: Disallow /docs</span>','<span class="t-warn">blocked</span>'],
+ ['<span class="t-acc">→</span> GET yourdomain.com/pricing','<span class="t-ok">200</span>'],
+ ['<span class="t-dim">  strip html … 48,210 → 2,140 tokens</span>',''],
+ ['<span class="t-dim">  plans rendered client-side</span>','<span class="t-bad">no prices found</span>'],
+ ['<span class="t-acc">→</span> search "yourdomain pricing"','<span class="t-warn">3rd-party result</span>'],
+ ['',''],
+ ['<span class="t-dim">result:</span> task <span class="t-bad">abandoned</span> after 6 steps',''],
+ ['<span class="t-dim">score: </span><span class="t-warn">41 · D</span>',''],
+];
+const term=document.getElementById("term");
+const reduce=matchMedia("(prefers-reduced-motion: reduce)").matches;
+function line(a,b){const d=document.createElement("div");d.innerHTML=a+(b?"  "+b:"");return d}
+function play(){
+  term.innerHTML="";
+  if(reduce){LINES.forEach(l=>term.appendChild(line(...l)));return}
+  let i=0;const cur=document.createElement("span");cur.className="caret";
+  (function step(){
+    cur.remove();
+    if(i<LINES.length){term.appendChild(line(...LINES[i++]));term.lastChild.appendChild(cur);setTimeout(step,i===LINES.length?400:520)}
+    else{term.appendChild(cur);setTimeout(play,4200)}
+  })();
+}
+LINES.forEach(l=>term.appendChild(line(...l)));
+setTimeout(play,1500);
+
+/* generator */
+let tab="llms";
+const $=id=>document.getElementById(id);
+function gen(){
+  const name=$("gName").value.trim()||"Your site",dom=($("gDomain").value.trim()||"yourdomain.com").replace(/^https?:\/\//,"").replace(/\/$/,""),desc=$("gDesc").value.trim();
+  const pages=$("gPages").value.split("\n").map(l=>l.split(",")).filter(p=>p[0]&&p[0].trim()).map(([p,...r])=>({p:p.trim(),l:r.join(",").trim()||p.trim()}));
+  if(tab==="llms") return `# ${name}\n\n> ${desc}\n\n## Key pages\n\n`+pages.map(x=>`- [${x.l}](https://${dom}${x.p}): ${x.l}`).join("\n")+`\n\n## Optional\n\n- [Full docs as markdown](https://${dom}/llms-full.txt)`;
+  if(tab==="robots") return `# Let AI agents and crawlers read public pages\nUser-agent: GPTBot\nAllow: /\n\nUser-agent: ClaudeBot\nAllow: /\n\nUser-agent: PerplexityBot\nAllow: /\n\nUser-agent: Google-Extended\nAllow: /\n\nUser-agent: *\nAllow: /\nDisallow: /account/\n\nSitemap: https://${dom}/sitemap.xml`;
+  return `# ${name}\n\n${desc}\n\n## Where to look\n\n`+pages.map(x=>`- \`${x.p}\`: ${x.l}`).join("\n")+`\n\n## Guidance for agents\n\n- Start from https://${dom}/llms.txt for an index of pages.\n- Prefer the markdown version of a page when one exists.\n- Prices and limits on /pricing are current; do not rely on cached copies.`;
+}
+function renderGen(){$("genOut").textContent=gen()}
+$("genForm").addEventListener("input",renderGen);
+document.querySelectorAll(".tabs button").forEach(b=>b.onclick=()=>{tab=b.dataset.f;document.querySelectorAll(".tabs button").forEach(x=>x.setAttribute("aria-selected",String(x===b)));renderGen()});
+renderGen();
+
+async function copyText(text,btn){
+  try{await navigator.clipboard.writeText(text);btn.textContent="Copied"}
+  catch(e){const r=document.createRange();r.selectNodeContents(btn.previousElementSibling||btn.parentElement);const s=getSelection();s.removeAllRanges();s.addRange(r);btn.textContent="Selected"}
+  setTimeout(()=>btn.textContent="Copy",1600);
+}
+$("copyGen").onclick=e=>copyText($("genOut").textContent,e.currentTarget);
+document.querySelectorAll("[data-copy]").forEach(b=>b.onclick=()=>copyText(b.dataset.copy,b));
+
+$("waitForm").addEventListener("submit",async e=>{e.preventDefault();const m=$("waitMsg");m.textContent="Saving...";
+  try{const r=await fetch(API_BASE+"/api/waitlist",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({email:$("email").value})});
+    const j=await r.json();m.textContent=r.ok?"You're on the list. Thank you.":(j.error||"Could not save that. Try again.");if(r.ok)$("waitForm").reset()}
+  catch(err){m.textContent="Could not reach the server. Try again in a moment."}});
+
+/* live scan */
+$("thinkBtn").onclick=()=>{const l=$("thinkLog");l.hidden=!l.hidden;$("thinkBtn").textContent=l.hidden?"Show thinking":"Hide thinking";$("thinkBtn").setAttribute("aria-expanded",String(!l.hidden))};
+/* progress bar: eases toward a target every frame and creeps slowly between server events, so it never sits still */
+const prog={cur:8,tgt:8,cap:36,raf:0,run(el,box){cancelAnimationFrame(prog.raf);const tick=()=>{
+  if(box.classList.contains("busy")&&prog.tgt<prog.cap)prog.tgt=Math.min(prog.cap,prog.tgt+0.05);
+  prog.cur+=(prog.tgt-prog.cur)*0.07;el.style.width=prog.cur.toFixed(2)+"%";
+  if(box.classList.contains("busy")||Math.abs(prog.tgt-prog.cur)>0.15)prog.raf=requestAnimationFrame(tick);else el.style.width=prog.tgt+"%"};
+  prog.raf=requestAnimationFrame(tick)}};
+const scanForm=$("scanForm"),scanMsg=$("scanMsg"),scanBtn=$("scanBtn");
+const API_BASE=(document.querySelector('meta[name="legible-api"]')||{}).content||"";
+function esc(s){return String(s).replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]))}
+scanForm.addEventListener("submit",async e=>{
+  e.preventDefault();
+  const url=$("scanUrl").value.trim(); if(!url) return;
+  scanBtn.disabled=true; scanMsg.className="scan-msg"; scanMsg.textContent="";
+  const box=$("scanBox"),log=$("thinkLog"),fill=$("scanFill"),stepEl=$("scanStep");
+  box.hidden=false;box.classList.add("busy");log.innerHTML="";stepEl.textContent="Starting …";
+  prog.cur=8;prog.tgt=8;prog.cap=36;prog.run(fill,box);
+  const note=(m,cls)=>{const li=document.createElement("li");li.textContent=m;if(cls)li.className=cls;log.appendChild(li);log.scrollTop=log.scrollHeight;stepEl.textContent=m};
+  try{
+    const r=await fetch(API_BASE+"/api/scan-stream",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({url})});
+    if(!r.ok||!r.body){const d=await r.json().catch(()=>({}));throw new Error(d.error||"Scan failed.")}
+    const rd=r.body.getReader(),dec=new TextDecoder();let buf="",data=null,failed=null;
+    for(;;){
+      const {value,done}=await rd.read();if(done)break;
+      buf+=dec.decode(value,{stream:true});
+      let i;while((i=buf.indexOf("\n"))>=0){
+        const line=buf.slice(0,i).trim();buf=buf.slice(i+1);if(!line)continue;
+        let ev;try{ev=JSON.parse(line)}catch{continue}
+        if(ev.type==="log"){note(ev.msg);if(ev.total){prog.tgt=Math.max(prog.tgt,40+ev.step/ev.total*55);prog.cap=Math.min(97,prog.tgt+4)}else{prog.tgt=Math.min(38,Math.max(prog.tgt,prog.cur)+6);prog.cap=Math.min(40,prog.tgt+4)}}
+        else if(ev.type==="done")data=ev.report;
+        else if(ev.type==="error")failed=ev.error;
+      }
+    }
+    if(failed)throw new Error(failed);
+    if(!data)throw new Error("The scan ended without a result. Try again.");
+    prog.tgt=100;prog.cap=100;note("Done. Building your report");
+    data.checks.forEach(c=>{ans[c.id]=c.maxScore?Math.round(c.score/c.maxScore*2)/2:0});
+    isExample=false; render();
+    const tag=$("exTag"); tag.hidden=false; tag.classList.add("live-tag");
+    tag.textContent="Live scan · "+new URL(data.url).hostname+(data.cached?" (cached)":"");
+    $("bars").innerHTML=Object.values(data.categories||{}).map(c=>`<div><div class="bar-l"><span>${esc(c.name)}</span><span>${+(+c.score).toFixed(1)}/${c.maxScore}</span></div><div class="bar"><i style="width:${c.maxScore?c.score/c.maxScore*100:0}%"></i></div></div>`).join("");
+    $("grade").textContent=data.grade; $("scoreNum").textContent=data.score!=null?Math.round(data.score)+" / "+data.maxScore+" points":data.percentage+" / 100"; $("pct").textContent=data.percentage;
+    $("arc").style.strokeDashoffset=301.6*(1-data.percentage/100);
+    $("fixes").innerHTML=data.fixFirst.length?data.fixFirst.map(f=>`<li>${esc(f.name)} <span class="pts">+${f.pointsAvailable}</span></li>`).join(""):"<li>Nothing left to fix.</li>";
+    const items=data.checks.flatMap(c=>c.findings.map(f=>({...f,check:c.name})));
+    $("found").hidden=!items.length;
+    $("foundList").innerHTML=items.map(f=>`<li><span class="sev ${f.severity}">${f.severity==="error"?"fail":"warn"}</span><span><b>${esc(f.check)}:</b> ${esc(f.message)}</span></li>`).join("");
+    scanMsg.textContent="Done. "+data.grade+" grade, "+data.percentage+"/100, from "+(data.pagesAnalyzed||[]).length+" pages.";
+    box.classList.remove("busy");stepEl.textContent="Finished. Open Show thinking to see what was checked.";
+    $("audit").scrollIntoView({behavior:reduce?"auto":"smooth"});
+  }catch(err){
+    box.classList.remove("busy");
+    const m=err.message==="Failed to fetch"?"Could not reach the scan server. Check that it is running.":err.message;
+    note(m,"err");scanMsg.className="scan-msg err";scanMsg.textContent=m;
+  }finally{scanBtn.disabled=false;box.classList.remove("busy")}
+});
+
+/* fix pack */
+let packFiles={},packCur="";
+const packMsg=$("packMsg");
+function showPack(files){
+  packFiles=files;const names=Object.keys(files);packCur=names.includes("README.md")?"README.md":names[0];
+  const tabs=$("packTabs");tabs.innerHTML="";
+  names.forEach(n=>{const b=document.createElement("button");b.setAttribute("role","tab");b.textContent=n;b.onclick=()=>pick(n);tabs.appendChild(b)});
+  $("packDl").hidden=false;pick(packCur);
+}
+function pick(n){packCur=n;$("packOut").textContent=packFiles[n];document.querySelectorAll("#packTabs button").forEach(b=>b.setAttribute("aria-selected",String(b.textContent===n)))}
+$("packCopy").onclick=e=>copyText($("packOut").textContent,e.currentTarget);
+$("packDl").onclick=()=>{const a=document.createElement("a");a.href=URL.createObjectURL(new Blob([packFiles[packCur]],{type:"text/plain"}));a.download=packCur;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000)};
+async function getPack(extra){
+  const url=$("packUrl").value.trim();
+  packMsg.className="scan-msg";packMsg.textContent="Building your files … this can take up to a minute.";
+  try{
+    const r=await fetch(API_BASE+"/api/fixpack",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({url,...extra})});
+    const d=await r.json().catch(()=>({error:"Unreadable response."}));
+    if(!r.ok)throw new Error(d.error||"Could not build the pack.");
+    showPack(d.files);packMsg.textContent="Done. Start with README.md.";
+  }catch(err){packMsg.className="scan-msg err";packMsg.textContent=err.message}
+}
+$("packForm").addEventListener("submit",e=>{e.preventDefault();const code=$("packCode").value.trim();if(!code){packMsg.className="scan-msg err";packMsg.textContent="Enter a code, or pay.";return}getPack({code})});
+fetch(API_BASE+"/api/pricing").then(r=>r.json()).then(p=>{$("packPrice").textContent="₹"+p.priceInr;if(p.onlinePayment)$("packPayBtn").hidden=false}).catch(()=>{});
+$("packPayBtn").onclick=async()=>{
+  const url=$("packUrl").value.trim();if(!url){packMsg.className="scan-msg err";packMsg.textContent="Enter your site first.";return}
+  try{
+    if(!window.Razorpay)await new Promise((ok,no)=>{const s=document.createElement("script");s.src="https://checkout.razorpay.com/v1/checkout.js";s.onload=ok;s.onerror=()=>no(new Error("Could not load the payment window."));document.head.appendChild(s)});
+    const r=await fetch(API_BASE+"/api/checkout",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({url})});
+    const o=await r.json();if(!r.ok)throw new Error(o.error||"Payment could not start.");
+    new Razorpay({key:o.keyId,amount:o.amount,currency:o.currency,order_id:o.orderId,name:"Legible",description:"Agent-readiness fix pack",
+      handler:resp=>getPack(resp),modal:{ondismiss:()=>{packMsg.textContent=""}}}).open();
+  }catch(err){packMsg.className="scan-msg err";packMsg.textContent=err.message}
+};
+// prefill from a live scan
+scanForm.addEventListener("submit",()=>{const v=$("scanUrl").value.trim();if(v&&!$("packUrl").value)$("packUrl").value=v});
+const mcpUrl=(API_BASE||location.origin)+"/mcp";
+document.querySelectorAll(".mcp-cmd").forEach(el=>el.textContent="claude mcp add --transport http legible "+mcpUrl);
+document.querySelectorAll(".mcp-copy").forEach(b=>b.onclick=()=>copyText("claude mcp add --transport http legible "+mcpUrl,b));
+</script>
+
+</body>
+</html>

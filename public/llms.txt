@@ -1,0 +1,14 @@
+# Legible
+
+> Legible scores how easily AI agents can find, read and use a website, and lists what to fix first. It runs the open-source agentic-seo checks (MIT) and is available as a web API and an MCP server.
+
+## Use it from an agent
+
+- [MCP endpoint](/mcp): Streamable HTTP MCP server. Tools: `audit_site(url, fresh?)`, `list_checks()`. Prompt: `fix_agent_readiness(url)`.
+- [Scan API](/api/scan?url=example.com): GET or POST `{"url": "example.com"}`. Returns JSON with grade, percentage, per-check results and `fixFirst`.
+- [Checks list](/api/checks): Every check, its category and its points.
+
+## Learn
+
+- [Home](/): Scanner, manual 10-point audit, starter-file generator.
+- [AGENTS.md](/AGENTS.md): Notes for coding agents working with this service.

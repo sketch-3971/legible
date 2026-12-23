@@ -1,0 +1,23 @@
+{
+  "name": "legible-server",
+  "version": "0.1.0",
+  "description": "Agent-readiness scanner: MCP server + web API + site, powered by agentic-seo",
+  "type": "module",
+  "license": "MIT",
+  "engines": {
+    "node": ">=20.10.0"
+  },
+  "bin": {
+    "legible-mcp": "./src/stdio.js"
+  },
+  "scripts": {
+    "start": "node src/http.js",
+    "mcp": "node src/stdio.js",
+    "test": "node --test test/*.test.js"
+  },
+  "dependencies": {
+    "@modelcontextprotocol/sdk": "^1.24.0",
+    "agentic-seo": "github:addyosmani/agentic-seo",
+    "zod": "^3.25.76"
+  }
+}
